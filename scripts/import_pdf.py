@@ -92,6 +92,20 @@ def classify(ln: dict, footer_y: float) -> tuple[str, re.Match | None]:
     return "text", None
 
 
+SPLITS = ROOT / "source" / "splits.tsv"
+
+
+def load_splits() -> dict[str, list[str]]:
+    """原文件把一題夾在另一題的詳解後面（沒有題號）：source/splits.tsv 登記那一行的開頭文字，匯入時從那行切成獨立一題（題號加 b）"""
+    out: dict[str, list[str]] = {}
+    if SPLITS.exists():
+        for line in SPLITS.read_text(encoding="utf-8").splitlines():
+            if line.strip() and not line.startswith("#"):
+                ch, prefix, *_ = line.split("\t")
+                out.setdefault(ch, []).append(norm(prefix))
+    return out
+
+
 def build(pdf: Path) -> dict:
     lines, sizes = read_lines(pdf)
     m = re.search(r"(高[一二三][上下])\s*第\s*([一二三四五六七八九十]+)\s*章\s*(.+?)\.pdf$", pdf.name)
@@ -99,6 +113,7 @@ def build(pdf: Path) -> dict:
         raise SystemExit(f"檔名看不出章節：{pdf.name}（格式：…高一上第一章實數與指對數.pdf）")
     book, ch_no, ch_title = m.group(1), cn_num(m.group(2)), m.group(3)
     ch_id = f"{book}-{ch_no}"
+    splits = load_splits().get(ch_id, [])
     footer_y = min(h for _, h in sizes) - 70    # 頁碼在頁面底部約 60pt 處
 
     # 每頁內容的上下界（裁跨頁時用）：頁碼以上、第一行以上
@@ -119,6 +134,8 @@ def build(pdf: Path) -> dict:
         k, mm = classify(ln, footer_y)
         if k == "section":
             started = True
+        if k == "text" and started and any(norm(ln["text"]).startswith(p) for p in splits):
+            k = "split"
         if not started or k in ("toc", "footer", "text"):
             continue
         marks.append({"kind": k, "m": mm, "line": ln})
@@ -147,6 +164,12 @@ def build(pdf: Path) -> dict:
             questions.append(q)
         q = None
 
+    def implicit_sub():
+        """知識點底下直接出題（沒有分子知識點）：補一個同名的子知識點「E-0」，題目照常收錄（以前會整批漏掉）"""
+        cur["sub"] = {"id": f"{cur['kp']['id']}-0", "title": cur["kp"]["title"], "types": []}
+        cur["type"] = None
+        cur["kp"]["subs"].append(cur["sub"])
+
     for mk in marks:
         k, mm, ln = mk["kind"], mk["m"], mk["line"]
         pos = top_of(ln)
@@ -167,11 +190,15 @@ def build(pdf: Path) -> dict:
             cur.update(sub={"id": norm(mm.group(1)), "title": mm.group(2).strip(), "types": []}, type=None)
             cur["kp"]["subs"].append(cur["sub"])
         elif k == "type":
+            if not cur["sub"] and cur["kp"]:
+                implicit_sub()
             if not cur["sub"]:
                 continue
             cur["type"] = {"id": f"T{cn_num(mm.group(1))}", "title": mm.group(2).strip()}
             cur["sub"]["types"].append(cur["type"])
         elif k == "q":
+            if not cur["sub"] and cur["kp"]:
+                implicit_sub()
             if not cur["sub"]:
                 continue
             tid = cur["type"]["id"] if cur["type"] else "T0"
@@ -182,7 +209,18 @@ def build(pdf: Path) -> dict:
             q = {"id": f"{ch_id}_{cur['sub']['id']}_{tid}_{no}", "chapter": ch_id, "section": cur["section"]["id"], "kp": cur["kp"]["id"],
                  "sub": cur["sub"]["id"], "type": tid, "no": no, "_regions": {}, "_labels": [], "_text": {"q": [], "a": [], "s": []}}
             region, region_start = "q", pos
+        elif k == "split" and q is not None:
+            prev = q
+            finish_question(pos)
+            suffix = "b"
+            while any(x["id"] == f"{prev['id']}{suffix}" for x in questions):
+                suffix = chr(ord(suffix) + 1)
+            q = {**{k2: v for k2, v in prev.items() if not k2.startswith("_")}, "id": prev["id"] + suffix,
+                 "_regions": {}, "_labels": [], "_text": {"q": [], "a": [], "s": []}}
+            region, region_start = "q", pos
         elif k == "answer" and q is not None:
+            if "a" in q["_regions"] or region == "a":
+                q["_dup"] = True                         # 同一題第二個【答案】：可能夾了一題沒題號的題目
             close_region(pos)
             region, region_start = "a", pos
             q["_labels"].append(ln)
@@ -309,6 +347,8 @@ def main():
                         names.append(f"/bank/{ch['id']}/{name}")
                     imgs[r] = names
                 text = re.sub(r"^\d+\s*[.．]\s*", "", " ".join(q["_text"]["q"]))
+                if q.get("_dup"):
+                    print(f"  ⚠ {q['id']} 有兩個以上的【答案】（只保留最後一組）：若是夾了一題沒題號的題目，在 source/splits.tsv 登記那一行")
                 if not imgs.get("q"):
                     print(f"  ⚠ {q['id']} 裁不到題目，略過")
                     continue
@@ -317,12 +357,22 @@ def main():
                     continue
                 extra = {}
                 if not imgs.get("a") and not imgs.get("s"):
-                    print(f"  ⚠ {q['id']} 原文件沒有附答案與詳解，標記 noAnswer（不出題）")
-                    extra["noAnswer"] = True
+                    # 空題（只有題號）、編輯備註、漏附答案的題目：沒辦法練習，不收
+                    print(f"  ⚠ {q['id']} 原文件沒有附答案與詳解（{text[:20] or '空題'}…），不收")
+                    continue
                 elif not imgs.get("a"):
                     print(f"  ⓘ {q['id']} 沒有【答案】，只有詳解／證明")
                 kind = answer_kind(q["_text"]["q"], q["_text"]["a"])
                 qs.append({k: v for k, v in q.items() if not k.startswith("_")} | kind | extra | {"img": imgs, "text": text[:300]})
+        # 不收的題目拿掉後，重新整理知識點樹（沒有題目的題型、子知識點、知識點、節都不顯示）
+        used = {(x["section"], x["kp"], x["sub"], x["type"]) for x in qs}
+        for sec in ch["sections"]:
+            for kp in sec["kps"]:
+                for sub in kp["subs"]:
+                    sub["types"] = [t for t in sub["types"] if (sec["id"], kp["id"], sub["id"], t["id"]) in used]
+                kp["subs"] = [x for x in kp["subs"] if x["types"]]
+            sec["kps"] = [x for x in sec["kps"] if x["subs"]]
+        ch["sections"] = [x for x in ch["sections"] if x["kps"]]
         chapter = {k: v for k, v in ch.items() if not k.startswith("_")}
         bank["chapters"] = sorted([c for c in bank["chapters"] if c["id"] != ch["id"]] + [chapter], key=lambda c: (c["book"], c["no"]))
         bank["questions"] = [x for x in bank["questions"] if x["chapter"] != ch["id"]] + qs

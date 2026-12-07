@@ -3,6 +3,7 @@
 //  2. 批改、選題分配、錯題本間隔複習、掌握度的行為
 
 import fs from 'fs'
+import katex from 'katex'
 import path from 'path'
 import { leafOf, leavesOf, progressOf, questionsByLeaf } from '../lib/bank'
 import { type AnswerEvent, buildLearningProfile } from '../lib/learning-profile'
@@ -39,7 +40,10 @@ const badFill = fills.filter(q => {
     || q.fill!.parts.some(p => p.groups && p.groups[p.groups.length - 1][1] !== p.key.length)
 })
 ok(fills.length > 500 && badFill.length === 0, `選填 ${fills.length} 題：格子編號連續、答案字元合法（不符 ${badFill.length} 題${badFill.length ? '：' + badFill.slice(0, 3).map(q => q.id).join('、') : ''}）`)
-ok(bank.questions.filter(q => q.kind === 'open' && !q.noAnswer && q.img.a?.length).every(q => q.answerTex), '有答案圖的計算題都有轉寫的答案（answerTex）')
+// 答案式都要能被 KaTeX 畫出來（畫不出來學生會看到紅字）
+const texErrors = bank.questions.flatMap(q => [q.answerTex, ...(q.fill?.parts.map(p => p.tex) ?? [])].filter((t): t is string => !!t)
+  .filter(t => { try { katex.renderToString(t, { throwOnError: true, strict: 'ignore' }); return false } catch { return true } }).map(t => `${q.id}：${t}`))
+ok(texErrors.length === 0, `答案式都能正確顯示（畫不出來 ${texErrors.length} 題${texErrors.length ? '：' + texErrors.slice(0, 3).join('；') : ''}）`)
 
 // ── 2. 批改 ──
 const choice = { id: 'c', kind: 'choice', options: 5, answer: [1, 4, 5] } as BankQuestion

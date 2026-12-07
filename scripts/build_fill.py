@@ -51,6 +51,8 @@ def templatize(tex: str, start: int = 0) -> tuple[str, list[str]]:
         c = tex[i]
         if c == "\\":
             m = re.match(r"\\([a-zA-Z]+|.)", tex[i:])
+            if not m:                                   # 結尾多一個反斜線：略過
+                i += 1; continue
             cmd = m.group(0)
             if cmd == r"\text":                     # \text{...} 原樣保留
                 j = tex.index("}", i)
