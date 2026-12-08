@@ -181,7 +181,7 @@ export default function ProgressPage() {
   )
 }
 
-/** 離線題庫：下載全部題目圖（約 17 MB）到瀏覽器快取，Service Worker 斷線時從這裡取 */
+/** 離線題庫：下載全部題目圖（約 50 MB）到瀏覽器快取，Service Worker 斷線時從這裡取 */
 function OfflineSection({ bank }: { bank: Bank }) {
   const urls = useMemo(() => bankUrls(bank), [bank])
   const [supported, setSupported] = useState(true)
@@ -219,7 +219,7 @@ function OfflineSection({ bank }: { bank: Bank }) {
       </div>
       <div className="flex flex-wrap" style={{ gap: 8 }}>
         <button className="v2-btn v2-btn-primary v2-btn-sm" disabled={!!busy || have === total} onClick={start}>
-          {busy ? `下載中 ${pct}%` : have === total ? '✓ 題庫已可離線使用' : have ? '補齊離線題庫' : '下載題庫供離線使用（約 17 MB）'}
+          {busy ? `下載中 ${pct}%` : have === total ? '✓ 題庫已可離線使用' : have ? '補齊離線題庫' : '下載題庫供離線使用（約 50 MB）'}
         </button>
         {!!have && !busy && <button className="v2-btn v2-btn-sm" onClick={clear}>刪除離線題庫</button>}
       </div>

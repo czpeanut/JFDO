@@ -6,11 +6,11 @@
 //   - bank/index.json（題庫索引）：網路優先，斷線用快取（題庫更新時才拿得到新版）
 //   - 頁面：網路優先，斷線時退回上次快取的頁面
 //   - 換頁資料（Next.js 的 RSC，網址帶 _rsc= 或 RSC 標頭）：同樣網路優先＋快取，依路徑存（不含參數），斷線也能換頁
-// 改版時調整 VERSION，舊的程式／頁面快取會在 activate 時清掉（題庫圖片快取 jfdo-bank 保留）。
-const VERSION = 'v1'
+// 改版時調整 VERSION，舊的程式／頁面快取會在 activate 時清掉。題庫重新匯入、圖片內容有變時，把 BANK_CACHE 的編號加一（lib/offline.ts 要一起改），舊的離線題庫會清掉。
+const VERSION = 'v2'
 const STATIC_CACHE = `jfdo-static-${VERSION}`
 const PAGE_CACHE = `jfdo-pages-${VERSION}`
-const BANK_CACHE = 'jfdo-bank'
+const BANK_CACHE = 'jfdo-bank-2'
 const BASE = new URL(self.registration.scope).pathname          // 結尾有 /
 const PAGES = ['', 'practice/', 'wrong-book/', 'progress/', 'habits/'].map(p => BASE + p)
 
