@@ -6,7 +6,7 @@
 import { withBase } from './base'
 import type { Bank } from './types'
 
-const BANK_CACHE = 'jfdo-bank'
+const BANK_CACHE = 'jfdo-bank-2'
 
 export const offlineSupported = () => typeof window !== 'undefined' && 'caches' in window && 'serviceWorker' in navigator
 

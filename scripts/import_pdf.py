@@ -194,7 +194,13 @@ def build(pdf: Path) -> dict:
                 implicit_sub()
             if not cur["sub"]:
                 continue
-            cur["type"] = {"id": f"T{cn_num(mm.group(1))}", "title": mm.group(2).strip()}
+            tid = f"T{cn_num(mm.group(1))}"
+            if any(t["id"] == tid for t in cur["sub"]["types"]):
+                # 原文件題型編號重複（例：C-2 有兩個「題型三」）：改用目前最大編號＋1，否則兩個題型的題目 id 會相撞
+                new = f"T{max(int(t['id'][1:]) for t in cur['sub']['types']) + 1}"
+                print(f"  ⚠ {ch_id} {cur['sub']['id']} 題型編號重複（{tid} {mm.group(2).strip()}），改成 {new}")
+                tid = new
+            cur["type"] = {"id": tid, "title": mm.group(2).strip()}
             cur["sub"]["types"].append(cur["type"])
         elif k == "q":
             if not cur["sub"] and cur["kp"]:

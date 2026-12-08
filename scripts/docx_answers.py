@@ -62,13 +62,15 @@ def tex_of(raw: str) -> str:
             seg = re.sub(r"\\mathrm\{([^}]*)\}", r"\1", seg)
             seg = re.sub(r"\\ ", " ", seg)                          # 方程式裡的空白
             seg = re.sub(r"\\text\{[－−]\}|[－−]", "-", seg)                # 方程式裡的全形減號
+            for a, b in (("＝", "="), ("＋", "+"), ("≧", r"\geq "), ("≦", r"\leq "), ("＜", "<"), ("＞", ">"), ("（", "("), ("）", ")")):
+                seg = seg.replace(a, b)
             seg = re.sub(r"-\s+(\d)", r"-\1", seg)
             out.append(seg.strip())
             continue
         seg = seg.replace("**", "").replace("*", "")              # 粗體、斜體（只在數學式外）
         seg = re.sub(r"\^([^^\s]+)\^", r"^{\1}", seg)              # 上標 x^2^
         seg = re.sub(r"~([^~\s]+)~", r"_{\1}", seg)                # 下標
-        seg = re.sub(r"\\([()\[\]'*^~])", r"\1", seg)               # markdown 跳脫
+        seg = re.sub(r"\\([()\[\]'*^~<>|#_.\-])", r"\1", seg)       # markdown 跳脫（\< \> \. …）
         buf = ""
         for ch in seg:
             if ch in SYMBOLS:
@@ -110,6 +112,8 @@ def split_parts(tex: str) -> str:
             continue
         if n > int(seq[-1].group(1)) or n == 1:
             seq.append(m)
+    if len(seq) == 1:                                        # 只有「(1)」一個標號：當成標號，不要變成數字格
+        return f"({seq[0].group(1)}) " + tex[seq[0].end():].strip()
     if len(seq) < 2:
         return tex
     parts = []
@@ -126,6 +130,7 @@ def extract(docx: Path) -> dict[str, str]:
     ch = chapter_id(docx)
     md = to_markdown(docx).splitlines()
     kp, sub, typ, qno = None, None, None, None
+    types_seen: dict = {}
     out: dict[str, str] = {}
     i = 0
     while i < len(md):
@@ -138,7 +143,13 @@ def extract(docx: Path) -> dict[str, str]:
             elif m := re.match(r"^([A-Z])\s*-\s*(\d+)\s*[：:]", t):
                 sub, typ = f"{m.group(1)}-{m.group(2)}", None
             elif m := re.match(r"^題型\s*([一二三四五六七八九十]+)\s*[：:]", t):
+                if not sub and kp:                                  # 知識點底下直接分題型：同 import_pdf.py，先補「F-0」
+                    sub = f"{kp}-0"
                 typ = f"T{cn_num(m.group(1))}"
+                seen = types_seen.setdefault(sub, [])
+                if typ in seen:                                    # 題型編號重複：同 import_pdf.py，改成最大編號＋1
+                    typ = f"T{max(int(x[1:]) for x in seen) + 1}"
+                seen.append(typ)
             i += 1; continue
         if m := re.match(r"^(\d{1,3})\.\s+", line):
             qno = int(m.group(1))
@@ -153,6 +164,8 @@ def extract(docx: Path) -> dict[str, str]:
             if "![" in body:                                        # 舊式方程式圖片（wmf），抽不到文字
                 i += 1; continue
             ans = split_parts(tex_of(clean_md(" ".join(clean_md(x) for x in body.split("\\\n")))))
+            if r"\begin{" in body or r"\begin{" in ans:             # 方程組、陣列（例：遞迴式）轉出來的 LaTeX 不可靠：不收，畫面顯示答案圖、自評
+                i += 1; continue
             # 有任何一小題沒有數字可填（奇偶函數、甲乙丙丁、無解…）就整題維持自評
             if any(not re.search(r"\d", re.sub(r"\\text\{[^}]*\}", "", re.sub(r"^\(\d+\)\s+", "", p))) for p in ans.split(" ;; ")):
                 ans = "!" + ans

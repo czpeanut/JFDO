@@ -18,7 +18,7 @@ JFDO 是可安裝的 **PWA**：同一個網站，Android 和 iPhone／iPad 都�
 
 ## 離線使用
 
-「學習進度」頁 →「App 與離線使用」→ **下載題庫供離線使用**（約 17 MB、2777 個檔案）。下載後沒有網路時：
+「學習進度」頁 →「App 與離線使用」→ **下載題庫供離線使用**（約 50 MB、7500 多個檔案，建議用 Wi-Fi）。下載後沒有網路時：
 
 - 首頁、錯題本、學習進度、學習習慣、作答頁都打得開（頁面與換頁資料由 Service Worker 快取）
 - 題目、答案、詳解圖從離線題庫取
@@ -33,7 +33,7 @@ JFDO 是可安裝的 **PWA**：同一個網站，Android 和 iPhone／iPad 都�
 |---|---|
 | `app/manifest.ts` | 名稱、圖示（含 Android 自適應 maskable）、全螢幕 standalone、主題色、長按圖示的捷徑（錯題本、學習進度）；網址都帶部署路徑（`/JFDO`） |
 | `public/sw.js` | Service Worker：程式與圖示快取優先；題庫圖快取優先；題庫索引、頁面、換頁資料（Next.js RSC）網路優先＋斷線用快取；`api/*` 不快取 |
-| `lib/offline.ts` | 一次下載整個題庫到快取（與 Service Worker 共用 `jfdo-bank`）、查詢已存數量、刪除 |
+| `lib/offline.ts` | 一次下載整個題庫到快取（與 Service Worker 共用 `jfdo-bank-N`）、查詢已存數量、刪除 |
 | `components/InstallApp.tsx` | 依裝置顯示一鍵安裝或圖解（導覽列按鈕、學習進度頁區塊、進站跳窗）；已安裝就隱藏 |
 | `components/RegisterSW.tsx`、`lib/install-script.ts` | 註冊 Service Worker；在 React 載入前先接住 Chrome 的安裝事件 |
 | `public/icons/` | 由 `scripts/make_icons.py` 產生（v2 主色底＋JFDO 字樣＋四角對位標記） |
